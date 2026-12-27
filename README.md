@@ -2,4 +2,4 @@
 
 Jogo de luta arcade 2.5D original, para jogar no navegador: https://rodrigaomenezes.github.io/dois-ceus/
 
-Feito com Godot 4.8 (licença MIT). Fontes Bangers e Barlow Condensed (licença OFL).
+Feito com Godot 4.8 (licença MIT). Fontes Bangers, Anton e Barlow Condensed (licença OFL).
