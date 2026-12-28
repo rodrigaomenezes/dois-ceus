@@ -1,4 +1,4 @@
-# Dois Céus para Windows
+# Eclipse of Fury para Windows
 
 Esta parte guarda a versão de computador em pedaços, para o atualizador baixar só o que mudou.
 

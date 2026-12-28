@@ -1,8 +1,8 @@
 @echo off
-rem Instala e atualiza o Dois Ceus, sempre na pasta onde este arquivo estiver, em qualquer computador com Windows 10 ou 11.
+rem Instala e atualiza o Eclipse of Fury, sempre na pasta onde este arquivo estiver, em qualquer computador com Windows 10 ou 11.
 rem Pasta sem o jogo: baixa inteiro. Pasta com o jogo: baixa so o que mudou. Ele nao mexe em mais nada do computador.
 chcp 65001 >nul
-title Atualizar Dois Ceus
+title Atualizar Eclipse of Fury
 set "DC_BAT=%~f0"
 set "DC_PASTA=%~dp0"
 powershell -NoProfile -Command "$t=[IO.File]::ReadAllText($env:DC_BAT,[Text.Encoding]::UTF8); & ([scriptblock]::Create($t.Substring($t.LastIndexOf('#COMECO#')+8)))"
@@ -19,7 +19,7 @@ function ShaArquivo($p) { $s = [Security.Cryptography.SHA256]::Create(); $f = [I
 function Le($f, $n) { $b = New-Object byte[] $n; $k = 0; while ($k -lt $n) { $r = $f.Read($b, $k, $n - $k); if ($r -le 0) { break }; $k += $r }; if ($k -ne $n) { return $null }; return ,$b }
 $tmp = $null; $cli = $null
 try {
-    Diz ''; Diz '  DOIS CÉUS - ATUALIZADOR' 'Yellow'; Diz ''
+    Diz ''; Diz '  ECLIPSE OF FURY - ATUALIZADOR' 'Yellow'; Diz ''
     $pasta = $env:DC_PASTA.TrimEnd('\', '/')
     if ($pasta -match ':$') { $pasta += '\' } # raiz de um pendrive
     $base = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
@@ -100,7 +100,7 @@ try {
     [IO.File]::WriteAllText($mapa, $txt)
     foreach ($x in $feitos) { Remove-Item -LiteralPath "$($x[0]).antigo" -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
-    Diz ''; Diz "  Pronto! Dois Céus atualizado para $($nova.versao)." 'Green'
+    Diz ''; Diz "  Pronto! Eclipse of Fury atualizado para $($nova.versao)." 'Green'
     if (-not $env:DC_TESTE) { $r = Read-Host '  Abrir o jogo agora? (S/N)'; if ($r -match '^[sS]') { Start-Process -FilePath (Join-Path $pasta 'DoisCeus.exe') -WorkingDirectory $pasta } }
 } catch {
     Diz ''; Diz "  Não deu certo: $($_.Exception.Message)" 'Red'
