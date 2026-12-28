@@ -10,7 +10,6 @@
 html, body { margin: 0; height: 100%; background: #05040c; color: #fffbe0; overflow: hidden; touch-action: none; font-family: Barlow, "Arial Narrow", "Roboto Condensed", Arial, sans-serif; }
 #canvas { display: block; position: relative; z-index: 1; }
 #canvas:focus { outline: none; }
-#filme { position: fixed; z-index: 0; object-fit: fill; pointer-events: none; display: none; }
 #carga { position: fixed; inset: 0; z-index: 5; background: #05040c url(carga.jpg) center 60% / cover no-repeat; opacity: 1; transition: opacity .32s ease; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 4vw max(4.2vh, env(safe-area-inset-bottom)); box-sizing: border-box; user-select: none; }
 #carga.some { opacity: 0; pointer-events: none; }
 #dica { font-size: clamp(19px, 2.7vmax, 36px); font-weight: 600; text-align: center; line-height: 1.2; margin-bottom: 1.6vh; text-shadow: 0 0 6px #05040c, 0 0 6px #05040c, 0 2px 3px #000; max-width: 88vw; }
@@ -31,7 +30,6 @@ document.addEventListener('keydown',function(e){if([32,37,38,39,40].indexOf(e.ke
 <script src="rede.js"></script>
 </head>
 <body>
-<video id="filme" muted loop playsinline preload="none" disablepictureinpicture></video>
 <canvas id="canvas">Seu navegador não mostra este jogo.</canvas>
 <noscript>Ligue o JavaScript para jogar.</noscript>
 <div id="carga"><div id="aviso"></div><div id="dica"></div><div id="trilho"><div id="cheio"></div></div><div id="pct">0%</div></div>
@@ -47,21 +45,10 @@ document.addEventListener('keydown',function(e){if([32,37,38,39,40].indexOf(e.ke
   window.doisCeusCarga = f => { alvo = Math.max(alvo, Math.min(0.94, f * 0.94)); };
   window.doisCeusErro = t => { el('aviso').textContent = t; el('aviso').style.display = 'block'; el('trilho').style.display = 'none'; el('pct').style.display = 'none'; el('dica').style.display = 'none'; };
 })();
-// --- vídeo da tela inicial: toca atrás do jogo, que deixa um vão transparente no lugar dele
-(function () {
-  const v = document.getElementById('filme'); let quer = false; window.doisCeusFilme = false;
-  window.doisCeusFraco = () => { if (location.search.includes('video')) return false; const c = navigator.connection || {}; return (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2 || !!c.saveData || /2g/.test(c.effectiveType || '') || !v.canPlayType('video/mp4; codecs="avc1.64001f"'); };
-  const tenta = () => { if (quer) { const p = v.play(); if (p) p.catch(() => {}); } };
-  v.addEventListener('timeupdate', () => { if (quer && v.currentTime > 0.05) window.doisCeusFilme = true; });
-  ['pointerdown', 'keydown', 'touchend'].forEach(e => document.addEventListener(e, () => { if (quer && v.paused) tenta(); }, true)); // alguns celulares só deixam tocar depois do primeiro toque
-  document.addEventListener('visibilitychange', () => document.hidden ? v.pause() : tenta());
-  window.doisCeusTitulo = (on, x, y, w, h) => { quer = on; if (!on) { window.doisCeusFilme = false; v.pause(); v.style.display = 'none'; return; }
-    Object.assign(v.style, { left: x * 100 + 'vw', top: y * 100 + 'vh', width: w * 100 + 'vw', height: h * 100 + 'vh', display: 'block' }); if (!v.src) { v.src = 'titulo.mp4'; v.preload = 'auto'; } tenta(); };
-})();
 </script>
 <script src="index.js"></script>
 <script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":42039964,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}; const GODOT_THREADS_ENABLED = false;
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":43389052,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}; const GODOT_THREADS_ENABLED = false;
 (function () {
   const falta = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
   if (falta.length) { doisCeusErro('Este navegador não consegue abrir o jogo. Atualize-o ou use o Chrome, o Edge ou o Firefox. Falta: ' + falta.join(', ')); return; }
