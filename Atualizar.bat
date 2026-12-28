@@ -37,7 +37,7 @@ try {
     # o que ja esta certo aqui?
     Diz '  Conferindo os arquivos...'
     $mudou = @(); foreach ($a in $nova.arquivos) { $p = Join-Path $pasta $a.nome; if (-not (Test-Path -LiteralPath $p) -or (Get-Item -LiteralPath $p).Length -ne $a.tamanho -or (ShaArquivo $p) -ne $a.sha256) { $mudou += $a } }
-    if ($mudou.Count -eq 0) { Diz ''; Diz "  Você já está na versão mais nova ($($nova.versao))." 'Green'; return }
+    if ($mudou.Count -eq 0) { try { [IO.File]::WriteAllText((Join-Path $pasta 'versao.json'), $txt) } catch {}; Diz ''; Diz "  Você já está na versão mais nova ($($nova.versao))." 'Green'; return }
     # onde achar, no jogo que ja esta aqui, os pedacos que nao mudaram
     $mapa = Join-Path $pasta 'versao.json'; $local = @{}
     if (Test-Path -LiteralPath $mapa) {
