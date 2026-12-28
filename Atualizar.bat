@@ -1,6 +1,6 @@
 @echo off
-rem Atualizador do Dois Ceus. Baixa so as partes do jogo que mudaram, confere tudo e troca os arquivos.
-rem Deixe este arquivo na pasta do jogo e de dois cliques. Ele nao mexe em mais nada do computador.
+rem Instala e atualiza o Dois Ceus, sempre na pasta onde este arquivo estiver, em qualquer computador com Windows 10 ou 11.
+rem Pasta sem o jogo: baixa inteiro. Pasta com o jogo: baixa so o que mudou. Ele nao mexe em mais nada do computador.
 chcp 65001 >nul
 title Atualizar Dois Ceus
 set "DC_BAT=%~f0"
@@ -21,9 +21,11 @@ $tmp = $null; $cli = $null
 try {
     Diz ''; Diz '  DOIS CÉUS - ATUALIZADOR' 'Yellow'; Diz ''
     $pasta = $env:DC_PASTA.TrimEnd('\', '/')
-    $sub = Join-Path $pasta 'DoisCeus-Windows'
-    if (-not (Test-Path -LiteralPath (Join-Path $pasta 'DoisCeus.exe')) -and (Test-Path -LiteralPath (Join-Path $sub 'DoisCeus.exe'))) { $pasta = $sub }
+    if ($pasta -match ':$') { $pasta += '\' } # raiz de um pendrive
+    $base = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
+    if ($pasta.StartsWith($base.TrimEnd('\', '/'), 'OrdinalIgnoreCase') -or $pasta -match '\\AppData\\Local\\Temp(\\|$)') { throw 'Este arquivo foi aberto de dentro do zip. Copie o Atualizar.bat para a pasta onde você quer o jogo e abra de lá.' }
     Diz "  Pasta: $pasta"
+    try { $w = Join-Path $pasta 'DoisCeus-teste.tmp'; [IO.File]::WriteAllText($w, 'x'); Remove-Item -LiteralPath $w -Force } catch { throw 'O Windows não deixa gravar nesta pasta. Leve o Atualizar.bat para outra, como Documentos ou Área de Trabalho, e abra de lá.' }
     Add-Type -AssemblyName System.Net.Http
     try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
     $cli = New-Object System.Net.Http.HttpClient; $cli.Timeout = [TimeSpan]::FromMinutes(10)
@@ -43,9 +45,14 @@ try {
     if (Test-Path -LiteralPath $mapa) {
         try { $velha = [IO.File]::ReadAllText($mapa) | ConvertFrom-Json; foreach ($a in $velha.arquivos) { $p = Join-Path $pasta $a.nome; if (Test-Path -LiteralPath $p) { $pos = [long]0; foreach ($q in $a.pedacos) { $local[$q[0]] = @($p, $pos); $pos += [long]$q[1] } } } } catch { $local = @{} }
     }
-    $base = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
     $tmp = Join-Path $base 'DoisCeus-atualiza'; [void][IO.Directory]::CreateDirectory($tmp)
     $falta = @{}; $total = [long]0; foreach ($a in $mudou) { foreach ($q in $a.pedacos) { if (-not $local.ContainsKey($q[0]) -and -not $falta.ContainsKey($q[0])) { $falta[$q[0]] = 1; $total += [long]$q[2] } } }
+    if (-not (Test-Path -LiteralPath (Join-Path $pasta 'DoisCeus.exe'))) { Diz '  O jogo ainda não está nesta pasta. Vou baixar inteiro para cá.' 'Yellow' }
+    $ocupa = [long]0; foreach ($a in $mudou) { $ocupa += [long]$a.tamanho }
+    foreach ($d in @(@($pasta, $ocupa), @($base, ($ocupa + $total)))) {
+        $livre = $null; try { $r = [IO.Path]::GetPathRoot($d[0]); $livre = (New-Object IO.DriveInfo $r).AvailableFreeSpace; $pede = $d[1]; if ($r -eq [IO.Path]::GetPathRoot($pasta) -and $r -eq [IO.Path]::GetPathRoot($base)) { $pede = 2 * $ocupa + $total } } catch {}
+        if ($null -ne $livre -and $livre -lt $pede) { throw ("Falta espaço no disco {0} Libere {1:N0} MB e abra de novo." -f $r, [Math]::Ceiling(($pede - $livre) / 1MB)) }
+    }
     Diz ("  Versão nova: {0}. Para baixar: {1:N1} MB" -f $nova.versao, ($total / 1MB)) 'Cyan'; Diz ''
     $veio = [long]0; $contou = @{}
     function Pedaco($q) {
@@ -74,11 +81,12 @@ try {
         if ((ShaArquivo (Join-Path $tmp ($a.nome + '.novo'))) -ne $a.sha256) { throw "$($a.nome) não ficou igual ao original. Nada foi trocado. Tente de novo." }
     }
     Diz ''; Diz ''
-    while (Get-Process -Name 'DoisCeus' -ErrorAction SilentlyContinue) { Diz '  O jogo está aberto. Feche-o e aperte Enter para continuar.' 'Yellow'; [void](Read-Host) }
+    $exe = Join-Path $pasta 'DoisCeus.exe' # so importa o jogo desta pasta; pode haver outro em outra
+    while (Get-Process -Name 'DoisCeus' -ErrorAction SilentlyContinue | Where-Object { -not $_.Path -or $_.Path -eq $exe }) { Diz '  O jogo está aberto. Feche-o e aperte Enter para continuar.' 'Yellow'; [void](Read-Host) }
     # so agora mexe na pasta: poe os novos ao lado, troca, e desfaz tudo se algo der errado
     Diz '  Trocando os arquivos...'; $feitos = @()
-    foreach ($a in $mudou) { Copy-Item -LiteralPath (Join-Path $tmp ($a.nome + '.novo')) -Destination (Join-Path $pasta ($a.nome + '.novo')) -Force }
     try {
+        foreach ($a in $mudou) { Copy-Item -LiteralPath (Join-Path $tmp ($a.nome + '.novo')) -Destination (Join-Path $pasta ($a.nome + '.novo')) -Force }
         foreach ($a in $mudou) {
             $p = Join-Path $pasta $a.nome; if (Test-Path -LiteralPath "$p.antigo") { Remove-Item -LiteralPath "$p.antigo" -Force }
             $tinha = Test-Path -LiteralPath $p; if ($tinha) { Move-Item -LiteralPath $p -Destination "$p.antigo" -Force }
@@ -87,7 +95,7 @@ try {
     } catch {
         foreach ($x in $feitos) { if ($x[1]) { if (Test-Path -LiteralPath $x[0]) { Remove-Item -LiteralPath $x[0] -Force -ErrorAction SilentlyContinue }; Move-Item -LiteralPath "$($x[0]).antigo" -Destination $x[0] -Force } }
         foreach ($a in $mudou) { Remove-Item -LiteralPath (Join-Path $pasta ($a.nome + '.novo')) -Force -ErrorAction SilentlyContinue }
-        throw 'O Windows não deixou trocar os arquivos. Seu jogo continua como estava. Feche o jogo, espere o OneDrive terminar e tente de novo.'
+        throw 'O Windows não deixou trocar os arquivos. A pasta continua como estava. Feche o jogo, veja se há espaço no disco, espere o OneDrive terminar e tente de novo.'
     }
     [IO.File]::WriteAllText($mapa, $txt)
     foreach ($x in $feitos) { Remove-Item -LiteralPath "$($x[0]).antigo" -Force -ErrorAction SilentlyContinue }
