@@ -1,4 +1,4 @@
-# Dois Céus
+# Eclipse of Fury
 
 Jogo de luta arcade 2.5D original, para jogar no navegador: https://rodrigaomenezes.github.io/dois-ceus/
 

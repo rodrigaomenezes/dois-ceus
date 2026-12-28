@@ -106,7 +106,7 @@
     if (!R.nome && nome !== 'Jogador') R.nome = nome; const $ = monta(`<h2>Convidar amigo</h2>${DADOS}<label>1. Mande este convite<textarea class="cod" readonly>Preparando o convite...</textarea></label><div class="ln"><button class="sim cp">Copiar convite</button><button class="sh" hidden>Compartilhar</button></div><label>2. Cole aqui a resposta dele<textarea class="re" placeholder="Seu amigo abre o convite, copia a resposta e manda para você"></textarea></label><div class="ln"><button class="sai">Fechar</button></div>`);
     const eu = caixa; $('.sai').onclick = fecha; let lig; try { lig = L && !L.ok && !L.fim && !L.remoto && L.id > 1 ? L : (L = await R.convida()); } catch (e) { avisa('Este navegador não consegue abrir conexão direta. Use o Chrome ou o Edge.', true); return; } if (caixa !== eu) return;
     mostra = () => { $('.cod').value = location.href.split('#')[0] + '#sala=' + lig.codigo(ip4(R.ip) ? R.ip : ''); }; mostra();
-    $('.cp').onclick = () => copia($('.cod'), 'Convite copiado. Mande para o seu amigo.'); if (navigator.share) { $('.sh').hidden = false; $('.sh').onclick = () => navigator.share({ title: 'Dois Céus', text: 'Bora lutar? Abra, copie a resposta e me mande:', url: $('.cod').value }).catch(() => { }); }
+    $('.cp').onclick = () => copia($('.cod'), 'Convite copiado. Mande para o seu amigo.'); if (navigator.share) { $('.sh').hidden = false; $('.sh').onclick = () => navigator.share({ title: 'Eclipse of Fury', text: 'Bora lutar? Abra, copie a resposta e me mande:', url: $('.cod').value }).catch(() => { }); }
     $('.re').oninput = async () => {
       if (!$('.re').value.trim()) return avisa('');
       try { await R.aceita(lig, $('.re').value); avisa('Conectando...'); $('.re').disabled = true; relogio = setTimeout(() => avisa('Ainda tentando. Confira se os dois estão no Radmin, se os IPs estão certos e se a página dele continua aberta. Se não entrar, feche e mande outro convite.', true), 15000); } catch (e) { avisa(typeof e === 'string' ? e : 'Não deu para ler essa resposta.', true); }
@@ -121,7 +121,7 @@
       $('.p1').hidden = true; $('.p2').hidden = $('.cp').hidden = false; if (navigator.share) $('.sh').hidden = false; avisa(''); mostra = () => { $('.cod').value = lig.codigo(ip4(R.ip) ? R.ip : ''); }; mostra();
     };
     $('.re').oninput = () => abreConvite($('.re').value); $('.cp').onclick = () => copia($('.cod'), 'Resposta copiada. Mande para o seu amigo e espere aqui.');
-    $('.sh').onclick = () => navigator.share({ title: 'Dois Céus', text: $('.cod').value }).catch(() => { });
+    $('.sh').onclick = () => navigator.share({ title: 'Eclipse of Fury', text: $('.cod').value }).catch(() => { });
     if (cod) abreConvite(cod); else $('.re').focus();
   };
   R.aoLigar = lig => { if (lig === L) L = null; fecha(); };
