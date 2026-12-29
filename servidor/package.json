@@ -1,0 +1,8 @@
+{
+  "name": "eclipse-of-fury-salas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Salas por código do Eclipse of Fury: apresenta os jogadores e repassa a luta quando a conexão direta não passa.",
+  "scripts": { "deploy": "wrangler deploy", "dev": "wrangler dev" },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}
