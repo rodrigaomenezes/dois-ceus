@@ -1,8 +1,9 @@
+// Quem cai sem se despedir (rede do celular, servidor atualizado) volta com ?papel=volta&id=N&chave=K e pega o mesmo lugar; os outros só ficam sabendo se ele não voltar.
 // Salas por código. Cada sala é um objeto próprio: o anfitrião é o 1, os outros recebem 2, 3...
 // Quadro binário: [destino, tipo, ...dados]; na entrega o primeiro byte vira quem mandou. Destino 0 = todos os outros.
 // Texto: JSON de controle ("oi", "entrou", "saiu"), "p" para manter a ligação viva e {"t":"anuncio"} do anfitrião.
 import { DurableObject } from 'cloudflare:workers';
-const LETRAS = /^[2-9A-HJ-NP-Z]{4}$/, CABE = 6, MAIOR = 65536, POR_SEGUNDO = 400;
+const LETRAS = /^[2-9A-HJ-NP-Z]{4}$/, CABE = 6, MAIOR = 65536, POR_SEGUNDO = 3000, ESPERA = 14000; // ESPERA: quanto tempo o lugar de quem caiu fica guardado
 const cab = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
 const texto = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, n);
 
@@ -22,24 +23,34 @@ export default {
 export class Sala extends DurableObject {
   constructor(ctx, env) { super(ctx, env); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('p', 'o')); this.ritmo = new Map(); }
   vivos() { return this.ctx.getWebSockets().filter(w => w.readyState === 1 && w.deserializeAttachment()); }
+  async lugares() { return (await this.ctx.storage.get('lugares')) || {}; } // id -> {chave, caiu: hora em que caiu ou 0}
   async fetch(req) {
-    const u = new URL(req.url), cria = u.searchParams.get('papel') === 'cria', codigo = u.pathname.split('/')[2];
-    const [cliente, ws] = Object.values(new WebSocketPair()), fica = this.vivos(), ids = fica.map(w => w.deserializeAttachment().id);
+    const u = new URL(req.url), papel = u.searchParams.get('papel'), cria = papel === 'cria', codigo = u.pathname.split('/')[2], chave = texto(u.searchParams.get('chave'), 24);
+    const [cliente, ws] = Object.values(new WebSocketPair()), agora = Date.now(), vivos = this.vivos(); let lug = await this.lugares(), falta = false;
     const nega = (n, m) => { ws.accept(); ws.close(n, m); return new Response(null, { status: 101, webSocket: cliente }); };
-    if (cria && fica.length) return nega(4001, 'ocupado');
-    if (!cria && !ids.includes(1)) return nega(4004, 'sem sala');
-    if (ids.length >= CABE) return nega(4003, 'cheia');
-    let id = 1; if (!cria) { id = 2; while (ids.includes(id)) id++; }
+    for (const k of Object.keys(lug)) if (!vivos.some(w => w.deserializeAttachment().id === +k)) { falta = true; if (!lug[k].caiu) lug[k].caiu = agora; }
+    if (lug[1]?.caiu && agora - lug[1].caiu > ESPERA) { delete lug[1]; await this.ctx.storage.deleteAll(); lug = {}; }
+    if (!lug[1] && !cria) { await this.ctx.storage.deleteAll(); return nega(4004, 'sem sala'); }
+    let id = 1;
+    if (papel === 'volta') {
+      id = +u.searchParams.get('id'); if (!lug[id] || !chave || lug[id].chave !== chave) return nega(4004, 'lugar perdido');
+      for (const w of vivos) if (w.deserializeAttachment().id === id) { w.serializeAttachment(null); try { w.close(4009, 'voltou por outro caminho'); } catch {} }
+    } else if (cria) { if (lug[1]) return nega(4001, 'ocupado'); } else {
+      if (Object.keys(lug).length >= CABE) return nega(4003, 'cheia');
+      id = 2; while (lug[id]) id++;
+    }
+    lug[id] = { chave, caiu: 0 }; await this.ctx.storage.put('lugares', lug); if (falta) await this.ctx.storage.setAlarm(agora + ESPERA + 500);
     this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ id, codigo });
-    ws.send(JSON.stringify({ t: 'oi', id }));
-    if (!cria) this.para(1, JSON.stringify({ t: 'entrou', id }));
+    ws.send(JSON.stringify({ t: papel === 'volta' ? 'voltou' : 'oi', id }));
+    if (papel === 'volta') { const m = JSON.stringify({ t: 'devolta', id }); if (id === 1) { for (const w of this.vivos()) if (w !== ws) try { w.send(m); } catch {} } else this.para(1, m); }
+    else if (!cria) this.para(1, JSON.stringify({ t: 'entrou', id }));
     return new Response(null, { status: 101, webSocket: cliente });
   }
   para(id, m) { for (const w of this.vivos()) if (w.deserializeAttachment().id === id) try { w.send(m); } catch {} }
   async webSocketMessage(ws, m) {
     const eu = ws.deserializeAttachment(); if (!eu) return;
-    const agora = Math.floor(Date.now() / 1000), r = this.ritmo.get(eu.id); // freio: ninguém precisa de mais que isto para lutar
-    if (r && r[0] === agora) { if (++r[1] > POR_SEGUNDO) return ws.close(4008, 'rápido demais'); } else this.ritmo.set(eu.id, [agora, 1]);
+    const agora = Math.floor(Date.now() / 1000), r = this.ritmo.get(eu.id); // freio folgado: o que passar disso é descartado, sem derrubar ninguém
+    if (r && r[0] === agora) { if (++r[1] > POR_SEGUNDO) return; } else this.ritmo.set(eu.id, [agora, 1]);
     if (typeof m === 'string') {
       if (m.length > 1200 || eu.id !== 1) return;
       let j; try { j = JSON.parse(m); } catch { return; }
@@ -51,13 +62,28 @@ export class Sala extends DurableObject {
     if (eu.id !== 1) return this.para(1, b); // é uma estrela: todos falam com o anfitrião
     if (dest) this.para(dest, b); else for (const w of this.vivos()) if (w !== ws) try { w.send(b); } catch {}
   }
-  async webSocketClose(ws, c) { await this.sai(ws); try { ws.close(c === 1005 || c === 1006 ? 1000 : c); } catch {} }
-  async webSocketError(ws) { await this.sai(ws); }
-  async sai(ws) {
+  async webSocketClose(ws, c) { await this.caiu(ws, c === 1000 || c === 1001); try { ws.close(c === 1005 || c === 1006 ? 1000 : c); } catch {} }
+  async webSocketError(ws) { await this.caiu(ws, false); }
+  async caiu(ws, despediu) { // código 1000: a pessoa saiu. Qualquer outro: a conexão caiu, e o lugar fica guardado
     const eu = ws.deserializeAttachment(); if (!eu) return; ws.serializeAttachment(null); this.ritmo.delete(eu.id);
-    if (eu.id !== 1) return this.para(1, JSON.stringify({ t: 'saiu', id: eu.id }));
-    for (const w of this.vivos()) try { w.close(4000, 'anfitrião saiu'); } catch {}
-    await this.env.LISTA.getByName('todas').anuncia(eu.codigo, null);
+    const lug = await this.lugares();
+    if (despediu || !lug[eu.id]?.chave) return this.fora(eu.id, eu.codigo, lug);
+    lug[eu.id].caiu = Date.now(); lug[eu.id].codigo = eu.codigo; await this.ctx.storage.put('lugares', lug); await this.ctx.storage.setAlarm(Date.now() + ESPERA + 500);
+  }
+  async alarm() {
+    const lug = await this.lugares(), vivos = this.vivos().map(w => w.deserializeAttachment()), codigo = vivos[0]?.codigo; let falta = 0;
+    for (const k of Object.keys(lug).sort()) {
+      if (vivos.some(v => v.id === +k)) continue;
+      if (!lug[k].caiu) lug[k].caiu = Date.now(); // o servidor reiniciou e ninguém avisou a queda
+      if (Date.now() - lug[k].caiu >= ESPERA) { await this.fora(+k, lug[k].codigo || codigo, lug); if (+k === 1) return; } else falta = 1;
+    }
+    if (falta) await this.ctx.storage.setAlarm(Date.now() + ESPERA);
+  }
+  async fora(id, codigo, lug) {
+    delete lug[id];
+    if (id !== 1) { await this.ctx.storage.put('lugares', lug); return this.para(1, JSON.stringify({ t: 'saiu', id })); }
+    for (const w of this.vivos()) { w.serializeAttachment(null); try { w.close(4000, 'anfitrião saiu'); } catch {} }
+    await this.ctx.storage.deleteAll(); if (codigo) await this.env.LISTA.getByName('todas').anuncia(codigo, null);
   }
 }
 
