@@ -5,6 +5,15 @@
 import { DurableObject } from 'cloudflare:workers';
 const LETRAS = /^[2-9A-HJ-NP-Z]{4}$/, CABE = 6, MAIOR = 65536, POR_SEGUNDO = 3000, ESPERA = 14000; // ESPERA: quanto tempo o lugar de quem caiu fica guardado
 const cab = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
+// Atalho para quem não consegue ligação direta (4G, rede fechada): o TURN da Cloudflare tem ponto no Brasil. Os objetos das salas, não: eles rodam nos Estados Unidos, e por isso a luta não deve passar por aqui.
+// Só funciona com TURN_KEY_ID e TURN_KEY_API_TOKEN nas variáveis do Worker; sem elas, devolve lista vazia.
+async function gelo(env) {
+  if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) return [];
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, { method: 'POST', signal: AbortSignal.timeout(2500), headers: { Authorization: `Bearer ${env.TURN_KEY_API_TOKEN}`, 'Content-Type': 'application/json' }, body: '{"ttl":14400}' });
+    const l = r.ok ? (await r.json()).iceServers : []; return (Array.isArray(l) ? l : [l]).filter(x => x?.urls).map(x => ({ ...x, urls: [x.urls].flat().filter(u => !u.includes(':53')) }));
+  } catch { return []; }
+}
 const texto = (v, n) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').slice(0, n);
 
 export default {
@@ -40,8 +49,9 @@ export class Sala extends DurableObject {
       id = 2; while (lug[id]) id++;
     }
     lug[id] = { chave, caiu: 0 }; await this.ctx.storage.put('lugares', lug); if (falta) await this.ctx.storage.setAlarm(agora + ESPERA + 500);
+    const g = await gelo(this.env);
     this.ctx.acceptWebSocket(ws); ws.serializeAttachment({ id, codigo });
-    ws.send(JSON.stringify({ t: papel === 'volta' ? 'voltou' : 'oi', id }));
+    ws.send(JSON.stringify({ t: papel === 'volta' ? 'voltou' : 'oi', id, gelo: g }));
     if (papel === 'volta') { const m = JSON.stringify({ t: 'devolta', id }); if (id === 1) { for (const w of this.vivos()) if (w !== ws) try { w.send(m); } catch {} } else this.para(1, m); }
     else if (!cria) this.para(1, JSON.stringify({ t: 'entrou', id }));
     return new Response(null, { status: 101, webSocket: cliente });
