@@ -28,5 +28,15 @@
     }).catch(() => { if (quer === id) quer = ''; });
   };
   est.volume = v => { vol = v; if (agora) agora.g.gain.setTargetAtTime(v, ctx.currentTime, 0.04); };
+  // Faixa do minigame: toca uma vez, com o relógio do próprio áudio, para as notas caírem na batida
+  let fx = null;
+  est.faixaPrepara = id => { busca(id).then(b => { fx = { id, b, em: 0, t0: 0, f: null, g: null }; }).catch(() => {}); };
+  est.faixaPronta = id => !!(fx && fx.id === id);
+  est.faixaToca = v => { if (!fx || fx.f) return; abre(); if (ctx.state !== 'running') ctx.resume(); const f = ctx.createBufferSource(), g = ctx.createGain(); f.buffer = fx.b; g.gain.value = v; f.connect(g); g.connect(ctx.destination); fx.t0 = ctx.currentTime + 0.05 - fx.em; f.start(ctx.currentTime + 0.05, fx.em); fx.f = f; fx.g = g; };
+  est.faixaPos = () => fx && fx.f ? ctx.currentTime - fx.t0 - (ctx.outputLatency || ctx.baseLatency || 0) : -1;
+  est.faixaPausa = () => { if (fx && fx.f) { fx.em = Math.max(0, ctx.currentTime - fx.t0); try { fx.f.stop(); } catch (e) {} fx.f = null; } };
+  est.faixaVolta = s => { if (fx) fx.em = s || 0; };
+  est.faixaVolume = v => { if (fx && fx.g) fx.g.gain.setTargetAtTime(v, ctx.currentTime, 0.03); };
+  est.cala = () => { quer = ''; if (agora) { cala(agora, 0.4); agora = null; est.nome = ''; } };
   est.estado = () => ({ nome: est.nome, erro: est.erro, ctx: ctx ? ctx.state : '', vol, guardadas: Object.keys(guardadas) });
 })();
